@@ -1,5 +1,5 @@
 import { Coss } from "coss";
-import { Recipe, formatQuantity } from "./recipes";
+import { Recipe, describeSource, formatQuantity } from "./recipes";
 
 /** Sender shown on shared recipes. Any address works with a test key. */
 export function shareFrom(): string {
@@ -45,6 +45,8 @@ export function buildShareEmail(recipe: Recipe): { subject: string; text: string
     lines.push("Ingredients", ...recipe.ingredients.map((ing) => `- ${ingredientLine(ing)}`), "");
   }
   lines.push("Method", "", recipe.bodyMarkdown.trimEnd(), "");
+  const source = describeSource(recipe.source);
+  if (source) lines.push(`From ${source.href ?? source.label}`, "");
 
   const items = recipe.ingredients
     .map((ing) => `<li>${escapeHtml(ingredientLine(ing))}</li>`)
@@ -55,6 +57,9 @@ export function buildShareEmail(recipe: Recipe): { subject: string; text: string
     `<p>${escapeHtml([time, `Serves ${recipe.servings}`].filter(Boolean).join(" · "))}</p>`,
     items ? `<h2>Ingredients</h2><ul>${items}</ul>` : "",
     `<h2>Method</h2><pre>${escapeHtml(recipe.bodyMarkdown.trimEnd())}</pre>`,
+    source
+      ? `<p>From ${source.href ? `<a href="${escapeHtml(source.href)}">${escapeHtml(source.label)}</a>` : escapeHtml(source.label)}</p>`
+      : "",
   ].join("\n");
 
   return { subject, text: lines.join("\n"), html };

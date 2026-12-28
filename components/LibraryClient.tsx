@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Recipe } from "@/lib/recipes";
+import RecipePhoto from "./RecipePhoto";
+import SourceLink from "./SourceLink";
 import { LibrarySkeleton } from "./Skeletons";
 
 type SortKey = "recent" | "title" | "quick";
@@ -50,6 +52,8 @@ export default function LibraryClient({ initial }: { initial: Recipe[] }) {
     return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 14);
   }, [initial]);
 
+  // Without any photos, cards stay compact instead of showing empty frames.
+  const anyPhotos = recipes.some((r) => r.image);
   const favorites = initial.filter((r) => r.favorite).length;
   const quick = initial.filter((r) => {
     if (r.prepMinutes === null && r.cookMinutes === null) return false;
@@ -217,6 +221,22 @@ export default function LibraryClient({ initial }: { initial: Recipe[] }) {
           const meta = [time, ...recipe.categories.slice(0, 2)].filter(Boolean).join(", ");
           return (
             <li key={recipe.id} className="recipe-card">
+              <RecipePhoto
+                className="card-photo"
+                src={recipe.image}
+                alt=""
+                fallback={
+                  anyPhotos && (
+                    <Link
+                      className="card-photo card-photo-empty"
+                      href={`/recipes/${recipe.id}/edit#f-image`}
+                      aria-label={`Add a photo to ${recipe.title}`}
+                    >
+                      Add a photo
+                    </Link>
+                  )
+                }
+              />
               <h3>
                 <Link href={`/recipes/${recipe.id}`}>{recipe.title}</Link>
               </h3>
@@ -231,6 +251,7 @@ export default function LibraryClient({ initial }: { initial: Recipe[] }) {
                   ))}
                 </div>
               )}
+              <SourceLink source={recipe.source} />
               <div className="card-foot">
                 {recipe.favorite && <span className="stamp">Favorite</span>}
                 <button

@@ -3,15 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import CookHistory from "./CookHistory";
+import CookMode from "./CookMode";
+import CookSheet from "./CookSheet";
 import Markdown from "./Markdown";
-import { Recipe, formatQuantity, scaleIngredients, totalMinutes } from "@/lib/recipes";
-
-function formatDate(iso: string | null): string | null {
-  if (!iso) return null;
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-}
+import RecipePhoto from "./RecipePhoto";
+import SourceLink from "./SourceLink";
+import { CookEntry, Recipe, formatQuantity, scaleIngredients, totalMinutes } from "@/lib/recipes";
 
 export default function RecipeDetail({ recipe: initial }: { recipe: Recipe }) {
   const router = useRouter();
@@ -19,6 +17,8 @@ export default function RecipeDetail({ recipe: initial }: { recipe: Recipe }) {
   const [servings, setServings] = useState(initial.servings);
   const [checked, setChecked] = useState<Set<number>>(new Set());
   const [cookMode, setCookMode] = useState(false);
+  const [cookSheet, setCookSheet] = useState(false);
+  const [listState, setListState] = useState<"idle" | "saving" | "added">("idle");
   const [actionError, setActionError] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [shareEmail, setShareEmail] = useState("");
@@ -30,7 +30,6 @@ export default function RecipeDetail({ recipe: initial }: { recipe: Recipe }) {
     [recipe.ingredients, recipe.servings, servings],
   );
   const total = totalMinutes(recipe);
-  const cookedOn = formatDate(recipe.lastCookedAt);
 
   function toggleChecked(index: number): void {
     setChecked((prev) => {
@@ -56,15 +55,32 @@ export default function RecipeDetail({ recipe: initial }: { recipe: Recipe }) {
     setRecipe(data.recipe as Recipe);
   }
 
-  async function markCooked(): Promise<void> {
+  async function removeCook(entry: CookEntry): Promise<void> {
+    if (!window.confirm("Remove this cook from the history?")) return;
     setActionError(null);
-    const res = await fetch(`/api/recipes/${recipe.id}/cook`, { method: "POST" });
+    const res = await fetch(`/api/recipes/${recipe.id}/cook/${encodeURIComponent(entry.id)}`, { method: "DELETE" });
     if (!res.ok) {
-      setActionError("Could not record this cook.");
+      setActionError("Could not remove that cook.");
       return;
     }
     const data = await res.json();
     setRecipe(data.recipe as Recipe);
+  }
+
+  async function addToShoppingList(): Promise<void> {
+    setActionError(null);
+    setListState("saving");
+    const res = await fetch("/api/kitchen", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "list.addRecipe", recipeId: recipe.id, servings }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      setListState("idle");
+      setActionError("Could not add this to the shopping list.");
+      return;
+    }
+    setListState("added");
   }
 
   async function shareRecipe(event: React.FormEvent): Promise<void> {
@@ -110,7 +126,6 @@ export default function RecipeDetail({ recipe: initial }: { recipe: Recipe }) {
         <div>
           <h1 className="page-title">
             {recipe.title}
-            {cookedOn && <span className="cooked-note">Cooked {cookedOn}</span>}
           </h1>
           <p className="page-sub">
             {[
@@ -121,6 +136,7 @@ export default function RecipeDetail({ recipe: initial }: { recipe: Recipe }) {
               .filter(Boolean)
               .join(", ")}
           </p>
+          <SourceLink source={recipe.source} />
           {recipe.tags.length > 0 && (
             <div className="card-tags" style={{ marginTop: "0.6rem" }}>
               {recipe.tags.map((tag) => (
@@ -143,7 +159,7 @@ export default function RecipeDetail({ recipe: initial }: { recipe: Recipe }) {
           >
             {recipe.favorite ? "★ Favorited" : "☆ Favorite"}
           </button>
-          <button type="button" className="btn btn-small" onClick={() => void markCooked()}>
+          <button type="button" className="btn btn-small" onClick={() => setCookSheet(true)}>
             Mark cooked
           </button>
           <Link className="btn btn-small" href={`/recipes/${recipe.id}/edit`}>
@@ -167,6 +183,8 @@ export default function RecipeDetail({ recipe: initial }: { recipe: Recipe }) {
         </p>
       )}
 
+      <RecipePhoto className="detail-photo" src={recipe.image} alt={recipe.title} />
+
       {recipe.description && <p style={{ maxWidth: "68ch" }}>{recipe.description}</p>}
 
       <div className="detail-grid">
@@ -178,7 +196,10 @@ export default function RecipeDetail({ recipe: initial }: { recipe: Recipe }) {
               className="btn btn-small"
               aria-label="Decrease servings"
               disabled={servings <= 1}
-              onClick={() => setServings((s) => Math.max(1, s - 1))}
+              onClick={() => {
+                setServings((s) => Math.max(1, s - 1));
+                setListState("idle");
+              }}
             >
               −
             </button>
@@ -188,7 +209,10 @@ export default function RecipeDetail({ recipe: initial }: { recipe: Recipe }) {
               type="button"
               className="btn btn-small"
               aria-label="Increase servings"
-              onClick={() => setServings((s) => Math.min(24, s + 1))}
+              onClick={() => {
+                setServings((s) => Math.min(24, s + 1));
+                setListState("idle");
+              }}
             >
               +
             </button>
@@ -217,6 +241,23 @@ export default function RecipeDetail({ recipe: initial }: { recipe: Recipe }) {
               ))}
             </ul>
           )}
+          {scaled.length > 0 && (
+            <div className="toolbar-row list-add">
+              <button
+                type="button"
+                className="btn btn-small"
+                disabled={listState === "saving"}
+                onClick={() => void addToShoppingList()}
+              >
+                {listState === "saving" ? "Adding…" : "Add to shopping list"}
+              </button>
+              {listState === "added" && (
+                <span role="status">
+                  Added for {formatQuantity(servings)}. <Link href="/shopping">Open the list</Link>
+                </span>
+              )}
+            </div>
+          )}
           {checked.size > 0 && (
             <p>
               <button type="button" className="btn btn-small btn-quiet" onClick={() => setChecked(new Set())}>
@@ -231,6 +272,7 @@ export default function RecipeDetail({ recipe: initial }: { recipe: Recipe }) {
             <h2 id="method-heading">Method and notes</h2>
             <Markdown source={recipe.bodyMarkdown} />
           </div>
+          <CookHistory log={recipe.cookLog} onRemove={(entry) => void removeCook(entry)} />
         </section>
       </div>
 
@@ -275,53 +317,29 @@ export default function RecipeDetail({ recipe: initial }: { recipe: Recipe }) {
       )}
 
       {cookMode && (
-        <div className="cookmode" role="dialog" aria-modal="true" aria-label={`Cooking mode for ${recipe.title}`}>
-          <div className="cookmode-inner">
-            <div className="cookmode-bar">
-              <button type="button" className="btn" onClick={() => setCookMode(false)} autoFocus>
-                ← Back to recipe
-              </button>
-              <span className="cookmode-step">
-                Serves {servings}
-                {total !== null ? `, about ${total} minutes` : ""}
-              </span>
-            </div>
-            <h2>{recipe.title}</h2>
-            {scaled.length > 0 && (
-              <>
-                <h3 style={{ fontFamily: "var(--serif)" }}>Gather</h3>
-                <ul className="checklist">
-                  {scaled.map((ing, index) => (
-                    <li key={`cook-${ing.canonical}-${index}`}>
-                      <label style={{ color: "#f4f1ea" }}>
-                        <input
-                          type="checkbox"
-                          checked={checked.has(index)}
-                          onChange={() => toggleChecked(index)}
-                          aria-label={`Check off ${ing.name}`}
-                        />
-                        <span className={checked.has(index) ? "done" : undefined} style={checked.has(index) ? { color: "#b8b0a1" } : undefined}>
-                          {ing.quantity !== null && <b>{formatQuantity(ing.quantity)} </b>}
-                          {ing.unit && <span>{ing.unit} </span>}
-                          {ing.name}
-                        </span>
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            <Markdown source={recipe.bodyMarkdown} />
-            <div className="cookmode-bar" style={{ marginTop: "2rem" }}>
-              <button type="button" className="btn" onClick={() => void markCooked()}>
-                Mark cooked
-              </button>
-              <button type="button" className="btn" onClick={() => setCookMode(false)}>
-                Done
-              </button>
-            </div>
-          </div>
-        </div>
+        <CookMode
+          recipe={recipe}
+          ingredients={scaled}
+          servings={servings}
+          checked={checked}
+          onToggleIngredient={toggleChecked}
+          onCooked={() => {
+            setCookMode(false);
+            setCookSheet(true);
+          }}
+          onClose={() => setCookMode(false)}
+        />
+      )}
+
+      {cookSheet && (
+        <CookSheet
+          recipe={recipe}
+          onSaved={(saved) => {
+            setRecipe(saved);
+            setCookSheet(false);
+          }}
+          onClose={() => setCookSheet(false)}
+        />
       )}
     </div>
   );

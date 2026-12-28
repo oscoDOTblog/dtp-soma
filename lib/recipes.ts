@@ -11,6 +11,15 @@ export interface Ingredient {
   note: string | null;
 }
 
+/** One time the recipe was cooked. Lives in the database, not in the Markdown. */
+export interface CookEntry {
+  id: string;
+  cookedAt: string;
+  /** 1 to 5, or null when not rated. */
+  rating: number | null;
+  note: string | null;
+}
+
 /** A recipe as stored and exchanged by the app. */
 export interface Recipe {
   id: string;
@@ -18,7 +27,10 @@ export interface Recipe {
   description: string;
   tags: string[];
   categories: string[];
+  /** Web address of a photo of the finished dish. */
   image: string | null;
+  /** Where the recipe came from: a web address, or plain text like a book title. */
+  source: string | null;
   prepMinutes: number | null;
   cookMinutes: number | null;
   servings: number;
@@ -31,9 +43,11 @@ export interface Recipe {
   createdAt: string;
   updatedAt: string;
   lastCookedAt: string | null;
+  /** Newest first. */
+  cookLog: CookEntry[];
 }
 
-export type RecipeInput = Omit<Recipe, "id" | "createdAt" | "updatedAt" | "lastCookedAt"> & {
+export type RecipeInput = Omit<Recipe, "id" | "createdAt" | "updatedAt" | "lastCookedAt" | "cookLog"> & {
   id?: string;
 };
 
@@ -96,34 +110,79 @@ const SYNONYMS: Record<string, string> = {
   "garlic cloves": "garlic",
 };
 
+/** Plurals that the ending rules below would get wrong. */
+const IRREGULAR_SINGULARS: Record<string, string> = {
+  leaves: "leaf",
+  loaves: "loaf",
+  halves: "half",
+  cookies: "cookie",
+  brownies: "brownie",
+  smoothies: "smoothie",
+  chilies: "chili",
+  chillies: "chili",
+  chilis: "chili",
+  kiwis: "kiwi",
+  molasses: "molasses",
+  hummus: "hummus",
+};
+
+function singularizeWord(word: string): string {
+  if (IRREGULAR_SINGULARS[word]) return IRREGULAR_SINGULARS[word];
+  if (word.length <= 3 || !word.endsWith("s") || /(ss|us|is)$/.test(word)) return word;
+  if (word.endsWith("ies")) return word.length > 4 ? word.slice(0, -3) + "y" : word;
+  // tomatoes, radishes, peaches, boxes
+  if (/(o|sh|ch|x|ss)es$/.test(word)) return word.slice(0, -2);
+  return word.slice(0, -1);
+}
+
+/** Lowercase, drop punctuation, and singularize the last word. */
+export function normalizeIngredientName(raw: string): string {
+  const words = raw
+    .toLowerCase()
+    .replace(/[._/#!?$%^&*;:{}=\-`~()\[\]"',]/g, " ")
+    .trim()
+    .split(/\s+/);
+  words[words.length - 1] = singularizeWord(words[words.length - 1]);
+  return words.join(" ");
+}
+
+/** Synonyms again, with their own names normalized so either form is found. */
+const NORMALIZED_SYNONYMS = new Map(
+  Object.entries(SYNONYMS).map(([name, canonical]) => [normalizeIngredientName(name), canonical]),
+);
+
 /**
- * Conservative canonicalization: lowercase, collapse whitespace, strip
- * punctuation, resolve a small synonym map. Anything unknown passes through
- * in normalized form so future pantry matching still has a stable key.
+ * Conservative canonicalization: normalize, then resolve a small synonym map.
+ * Anything unknown passes through in normalized form, so it still has a
+ * stable key for the shopping list and pantry matching.
  */
 export function canonicalizeIngredientName(raw: string): string {
-  const normalized = raw
-    .toLowerCase()
-    .replace(/[._/#!?$%^&*;:{}=\-`~()\[\]"']/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (!normalized) return "";
-  if (SYNONYMS[normalized]) return SYNONYMS[normalized];
-  // Conservative singularization for simple plurals only.
-  if (normalized.endsWith("ies") && normalized.length > 4) {
-    const singular = normalized.slice(0, -3) + "y";
-    return SYNONYMS[singular] ?? singular;
+  const normalized = normalizeIngredientName(raw);
+  return NORMALIZED_SYNONYMS.get(normalized) ?? normalized;
+}
+
+/**
+ * Turn what someone typed or pasted into a safe http(s) address, or null.
+ * A bare "example.com/pasta" gets https:// in front.
+ */
+export function toWebUrl(value: string | null | undefined): string | null {
+  const text = value?.trim();
+  if (!text || /\s/.test(text)) return null;
+  const candidate = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(:\d+)?([/?#]|$)/i.test(text) ? `https://${text}` : text;
+  try {
+    const url = new URL(candidate);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+  } catch {
+    return null;
   }
-  if (normalized.endsWith("es") && normalized.length > 4) {
-    const singular = normalized.slice(0, -2);
-    if (SYNONYMS[singular]) return SYNONYMS[singular];
-  }
-  if (normalized.endsWith("s") && !normalized.endsWith("ss") && normalized.length > 3) {
-    const singular = normalized.slice(0, -1);
-    if (SYNONYMS[singular]) return SYNONYMS[singular];
-    return singular;
-  }
-  return normalized;
+}
+
+/** How to show a recipe's source: a link with its site name, or plain text. */
+export function describeSource(source: string | null): { label: string; href: string | null } | null {
+  if (!source?.trim()) return null;
+  const href = toWebUrl(source);
+  if (!href) return { label: source.trim(), href: null };
+  return { label: new URL(href).hostname.replace(/^www\./, ""), href };
 }
 
 export function slugifyTitle(title: string): string {
@@ -280,10 +339,17 @@ export function parseRecipeMarkdown(source: string): RecipeInput {
     }
   }
 
+  let image: string | null = null;
+  if (typeof data.image === "string" && data.image.trim()) {
+    image = toWebUrl(data.image);
+    if (!image) issues.push({ field: "image", message: "The photo must be a web address starting with https://." });
+  }
+  const rawSource = typeof data.source === "string" ? data.source.trim() : "";
+  const recipeSource = rawSource ? toWebUrl(rawSource) ?? rawSource : null;
+
   if (issues.length > 0) throw new RecipeParseError(issues);
 
   const description = typeof data.description === "string" ? data.description.trim() : "";
-  const image = typeof data.image === "string" && data.image.trim() ? data.image.trim() : null;
   const favorite = data.favorite === true;
   const id = typeof data.id === "string" && data.id.trim() ? data.id.trim() : slugifyTitle(title);
 
@@ -294,6 +360,7 @@ export function parseRecipeMarkdown(source: string): RecipeInput {
     tags,
     categories,
     image,
+    source: recipeSource,
     prepMinutes: prepMinutes === "invalid" ? null : prepMinutes,
     cookMinutes: cookMinutes === "invalid" ? null : cookMinutes,
     servings,
@@ -319,6 +386,7 @@ export function serializeRecipeMarkdown(recipe: RecipeInput): string {
     for (const c of recipe.categories) lines.push(`  - ${c}`);
   }
   if (recipe.image) lines.push(`image: ${JSON.stringify(recipe.image)}`);
+  if (recipe.source) lines.push(`source: ${JSON.stringify(recipe.source)}`);
   if (recipe.prepMinutes !== null) lines.push(`prepMinutes: ${recipe.prepMinutes}`);
   if (recipe.cookMinutes !== null) lines.push(`cookMinutes: ${recipe.cookMinutes}`);
   lines.push(`servings: ${recipe.servings}`);
@@ -335,6 +403,24 @@ export function serializeRecipeMarkdown(recipe: RecipeInput): string {
   lines.push("---");
   lines.push("");
   lines.push(recipe.bodyMarkdown.trimEnd() + "\n");
+  return lines.join("\n");
+}
+
+/**
+ * The favorite button changes the database, not the saved Markdown. Bring the
+ * Markdown in line so exporting or editing it does not undo the favorite.
+ */
+export function withFavorite(source: string, favorite: boolean): string {
+  const text = normalizeAgentMarkdown(source);
+  const lines = text.split("\n");
+  if (lines[0]?.trim() !== "---") return source;
+  const close = lines.findIndex((line, i) => i > 0 && line.trim() === "---");
+  if (close < 0) return source;
+  const at = lines.findIndex((line, i) => i > 0 && i < close && /^favorite\s*:/.test(line));
+  const current = at > 0 && /^favorite\s*:\s*true\b/i.test(lines[at]);
+  if (current === favorite) return source;
+  if (at > 0) lines[at] = `favorite: ${favorite}`;
+  else lines.splice(close, 0, `favorite: ${favorite}`);
   return lines.join("\n");
 }
 

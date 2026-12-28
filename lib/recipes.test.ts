@@ -4,9 +4,12 @@ import {
   canonicalizeIngredientName,
   formatQuantity,
   matchesQuery,
+  describeSource,
   parseRecipeMarkdown,
   scaleIngredients,
   serializeRecipeMarkdown,
+  toWebUrl,
+  withFavorite,
 } from "./recipes";
 import { InMemoryRecipeStore, collectionName, devProdCollections, resolveAppEnv } from "./store";
 
@@ -195,8 +198,12 @@ describe("InMemoryRecipeStore", () => {
     const favorited = await store.setFavorite(created.id, true);
     expect(favorited?.favorite).toBe(true);
 
-    const cooked = await store.markCooked(created.id);
-    expect(cooked?.lastCookedAt).not.toBeNull();
+    const older = await store.addCook(created.id, { cookedAt: "2026-12-01T12:00:00.000Z", rating: 3, note: "Too salty" });
+    expect(older?.lastCookedAt).toBe("2026-12-01T12:00:00.000Z");
+    const cooked = await store.addCook(created.id, { cookedAt: "2026-12-20T12:00:00.000Z", rating: 5, note: null });
+    expect(cooked?.cookLog.map((entry) => entry.rating)).toEqual([5, 3]);
+    const undone = await store.removeCook(created.id, cooked!.cookLog[0].id);
+    expect(undone?.lastCookedAt).toBe("2026-12-01T12:00:00.000Z");
 
     expect(await store.remove(created.id)).toBe(true);
     expect(await store.get(created.id)).toBeNull();
@@ -245,5 +252,74 @@ describe("dev/prod collections", () => {
       if (prev === undefined) delete process.env.MONGODB_COLLECTION;
       else process.env.MONGODB_COLLECTION = prev;
     }
+  });
+});
+
+describe("plurals", () => {
+  it.each([
+    ["tomatoes", "tomato"],
+    ["Roma tomatoes", "tomato"],
+    ["potatoes", "potato"],
+    ["radishes", "radish"],
+    ["peaches", "peach"],
+    ["berries", "berry"],
+    ["bay leaves", "bay leaf"],
+    ["eggs", "egg"],
+    ["garlic cloves", "garlic"],
+    ["asparagus", "asparagus"],
+    ["hummus", "hummus"],
+    ["olives", "olive"],
+    ["limes", "lime"],
+    ["cookies", "cookie"],
+    ["chilis", "chili"],
+  ])("%s becomes %s", (plural, singular) => {
+    expect(canonicalizeIngredientName(plural)).toBe(singular);
+    expect(canonicalizeIngredientName(singular)).toBe(singular);
+  });
+});
+
+describe("photo and source", () => {
+  const withFields = (extra: string) => `---\ntitle: Soup\nservings: 2\n${extra}\n---\n\nBody\n`;
+
+  it("keeps both through a round trip", () => {
+    const recipe = parseRecipeMarkdown(
+      withFields("image: https://example.com/soup.jpg?w=800\nsource: www.seriouseats.com/soup"),
+    );
+    expect(recipe.image).toBe("https://example.com/soup.jpg?w=800");
+    expect(recipe.source).toBe("https://www.seriouseats.com/soup");
+    const again = parseRecipeMarkdown(serializeRecipeMarkdown(recipe));
+    expect([again.image, again.source]).toEqual([recipe.image, recipe.source]);
+  });
+
+  it("accepts a source that is not a link", () => {
+    expect(parseRecipeMarkdown(withFields("source: Grandma's notebook")).source).toBe("Grandma's notebook");
+  });
+
+  it("rejects a photo that is not a web address", () => {
+    expect(parseInvalid(withFields("image: my photo.jpg")).some((i) => i.field === "image")).toBe(true);
+  });
+
+  it("never turns script addresses into links", () => {
+    expect(toWebUrl("javascript:alert(1)")).toBeNull();
+    expect(toWebUrl("data:text/html,x")).toBeNull();
+    expect(describeSource("javascript:alert(1)")?.href).toBeNull();
+    expect(describeSource("https://www.nytimes.com/x")).toEqual({ label: "nytimes.com", href: "https://www.nytimes.com/x" });
+  });
+});
+
+describe("withFavorite", () => {
+  it("brings the Markdown in line with the button", () => {
+    const off = VALID.replace("favorite: true", "favorite: false");
+    expect(parseRecipeMarkdown(withFavorite(off, true)).favorite).toBe(true);
+    expect(parseRecipeMarkdown(withFavorite(VALID, false)).favorite).toBe(false);
+    expect(withFavorite(VALID, true)).toBe(VALID);
+  });
+
+  it("adds the field when it is missing and leaves the body alone", () => {
+    const source = "---\ntitle: Soup\n---\n\nfavorite: false is just text here\n";
+    const next = withFavorite(source, true);
+    expect(parseRecipeMarkdown(next).favorite).toBe(true);
+    expect(next).toContain("favorite: false is just text here");
+    expect(withFavorite(source, false)).toBe(source);
   });
 });
