@@ -39,6 +39,18 @@ recipes into the current environment's collection when it is empty.
 Set `MONGODB_URI` in server-side env only, never in client code. See
 [.env.example](.env.example) for all variables.
 
+## Password
+
+Set `SOMA_PASSWORD` to protect every page and API route with one shared
+password (`middleware.ts`, `lib/auth.ts`). Signing in lasts 90 days per device;
+changing the password signs every device out. Production refuses to serve
+anything until it is set. Local development stays open when it is not.
+
+On Vercel: Project → Settings → Environment Variables → add `SOMA_PASSWORD`,
+then redeploy, since variables only reach new deployments.
+
+## Display
+
 The header toggles light and dark mode; the choice persists per browser and
 otherwise follows the OS preference. While recipes load from Atlas, the library
 and detail pages show a spinning loading indicator.

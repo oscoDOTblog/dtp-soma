@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import ThemeToggle from "@/components/ThemeToggle";
+import SiteNav from "@/components/SiteNav";
 import "./globals.css";
 
 const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("soma-theme");if(t!=="light"&&t!=="dark"){t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}document.documentElement.dataset.theme=t;}catch(e){}})();`;
@@ -25,15 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <Link className="brand" href="/">
               Soma<span>.</span>
             </Link>
-            <nav className="site-nav" aria-label="Primary">
-              <ThemeToggle />
-              <Link className="btn btn-small" href="/">
-                Library
-              </Link>
-              <Link className="btn btn-small btn-primary" href="/recipes/new">
-                Add recipe
-              </Link>
-            </nav>
+            <SiteNav />
           </div>
         </header>
         <main id="content">{children}</main>

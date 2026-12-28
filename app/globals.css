@@ -139,6 +139,7 @@ main {
 }
 
 .field input[type="text"],
+.field input[type="password"],
 .field input[type="number"],
 .field textarea,
 .field select,
@@ -777,4 +778,17 @@ html[data-theme="dark"] .skip-link:focus {
   max-height: 22rem;
   overflow-y: auto;
   margin: 0.9rem 0;
+}
+
+/* ---- Sign in ---- */
+
+.login-card {
+  max-width: 24rem;
+  margin: 8vh auto 0;
+}
+
+.login-card h1 {
+  font-family: var(--serif);
+  font-size: 1.6rem;
+  margin: 0 0 1rem;
 }
