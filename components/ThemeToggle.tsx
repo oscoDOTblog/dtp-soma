@@ -32,11 +32,10 @@ export default function ThemeToggle() {
       type="button"
       className="btn btn-small theme-toggle"
       onClick={toggle}
-      aria-pressed={theme === "dark"}
       aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
       title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
     >
-      <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none">
+      <svg aria-hidden="true" width="17" height="17" viewBox="0 0 16 16" fill="none">
         {theme === "dark" ? (
           <g stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
             <circle cx="8" cy="8" r="3.2" />
@@ -51,7 +50,6 @@ export default function ThemeToggle() {
           />
         )}
       </svg>
-      <span>{theme === "dark" ? "Light" : "Dark"}</span>
     </button>
   );
 }

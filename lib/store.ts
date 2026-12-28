@@ -1,5 +1,14 @@
+import { randomUUID } from "node:crypto";
 import { Collection, Db, MongoClient } from "mongodb";
-import { Ingredient, Recipe, RecipeInput, slugifyTitle } from "./recipes";
+import {
+  CookEntry,
+  Ingredient,
+  Recipe,
+  RecipeInput,
+  canonicalizeIngredientName,
+  slugifyTitle,
+  withFavorite,
+} from "./recipes";
 
 /**
  * Storage boundary for recipes. MongoDB Atlas is the source of truth.
@@ -13,8 +22,15 @@ export interface RecipeStore {
   update(id: string, input: RecipeInput): Promise<Recipe | null>;
   remove(id: string): Promise<boolean>;
   setFavorite(id: string, favorite: boolean): Promise<Recipe | null>;
-  markCooked(id: string): Promise<Recipe | null>;
+  addCook(id: string, cook: CookInput): Promise<Recipe | null>;
+  removeCook(id: string, entryId: string): Promise<Recipe | null>;
   ensureUniqueId(base: string): Promise<string>;
+}
+
+export interface CookInput {
+  cookedAt: string;
+  rating: number | null;
+  note: string | null;
 }
 
 export type AppEnv = "dev" | "prod";
@@ -26,6 +42,8 @@ interface RecipeDoc {
   tags: string[];
   categories: string[];
   image: string | null;
+  /** Missing on recipes saved before v2. */
+  source?: string | null;
   prepMinutes: number | null;
   cookMinutes: number | null;
   servings: number;
@@ -36,6 +54,17 @@ interface RecipeDoc {
   createdAt: string;
   updatedAt: string;
   lastCookedAt: string | null;
+  /** Missing on recipes saved before v2. */
+  cookLog?: CookEntry[];
+}
+
+function newestFirst(log: CookEntry[]): CookEntry[] {
+  return [...log].sort((a, b) => b.cookedAt.localeCompare(a.cookedAt));
+}
+
+/** Before v2 only the last date was kept. Carry it over as the first entry. */
+function initialCookLog(lastCookedAt: string | null): CookEntry[] {
+  return lastCookedAt ? [{ id: "before-v2", cookedAt: lastCookedAt, rating: null, note: null }] : [];
 }
 
 function docToRecipe(doc: RecipeDoc): Recipe {
@@ -46,16 +75,19 @@ function docToRecipe(doc: RecipeDoc): Recipe {
     tags: doc.tags,
     categories: doc.categories,
     image: doc.image,
+    source: doc.source ?? null,
     prepMinutes: doc.prepMinutes,
     cookMinutes: doc.cookMinutes,
     servings: doc.servings,
-    ingredients: doc.ingredients,
+    // Recomputed on read, so better matching rules reach recipes saved earlier.
+    ingredients: doc.ingredients.map((ing) => ({ ...ing, canonical: canonicalizeIngredientName(ing.name) })),
     bodyMarkdown: doc.bodyMarkdown,
-    sourceMarkdown: doc.sourceMarkdown,
+    sourceMarkdown: withFavorite(doc.sourceMarkdown, doc.favorite),
     favorite: doc.favorite,
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
     lastCookedAt: doc.lastCookedAt,
+    cookLog: newestFirst(doc.cookLog ?? initialCookLog(doc.lastCookedAt)),
   };
 }
 
@@ -74,6 +106,11 @@ export function dbName(): string {
 /** Collection per environment; explicit MONGODB_COLLECTION overrides. */
 export function collectionName(env: AppEnv = resolveAppEnv()): string {
   return process.env.MONGODB_COLLECTION ?? `soma_${env}_recipes`;
+}
+
+/** Pantry and shopping list live beside the recipes of the same environment. */
+export function kitchenCollectionName(): string {
+  return `${collectionName().replace(/_recipes$/, "")}_kitchen`;
 }
 
 /** Both environment collections so a deploy creates dev AND prod tables. */
@@ -101,7 +138,7 @@ export function getClient(): MongoClient {
   return client;
 }
 
-async function getMongoDb(): Promise<Db> {
+export async function getMongoDb(): Promise<Db> {
   const c = getClient();
   await c.connect();
   return c.db(dbName());
@@ -185,6 +222,7 @@ export class MongoRecipeStore implements RecipeStore {
       tags: input.tags,
       categories: input.categories,
       image: input.image,
+      source: input.source,
       prepMinutes: input.prepMinutes,
       cookMinutes: input.cookMinutes,
       servings: input.servings,
@@ -195,6 +233,7 @@ export class MongoRecipeStore implements RecipeStore {
       createdAt: now,
       updatedAt: now,
       lastCookedAt: null,
+      cookLog: [],
     };
     await (await this.coll()).insertOne(doc);
     const created = await this.get(id);
@@ -212,6 +251,7 @@ export class MongoRecipeStore implements RecipeStore {
           tags: input.tags,
           categories: input.categories,
           image: input.image,
+          source: input.source,
           prepMinutes: input.prepMinutes,
           cookMinutes: input.cookMinutes,
           servings: input.servings,
@@ -241,11 +281,23 @@ export class MongoRecipeStore implements RecipeStore {
     return result ? docToRecipe(result) : null;
   }
 
-  async markCooked(id: string): Promise<Recipe | null> {
-    const now = nowIso();
+  async addCook(id: string, cook: CookInput): Promise<Recipe | null> {
+    const recipe = await this.get(id);
+    if (!recipe) return null;
+    return this.saveCookLog(id, [{ id: randomUUID(), ...cook }, ...recipe.cookLog]);
+  }
+
+  async removeCook(id: string, entryId: string): Promise<Recipe | null> {
+    const recipe = await this.get(id);
+    if (!recipe) return null;
+    return this.saveCookLog(id, recipe.cookLog.filter((entry) => entry.id !== entryId));
+  }
+
+  private async saveCookLog(id: string, log: CookEntry[]): Promise<Recipe | null> {
+    const cookLog = newestFirst(log);
     const result = await (await this.coll()).findOneAndUpdate(
       { _id: id },
-      { $set: { lastCookedAt: now, updatedAt: now } },
+      { $set: { cookLog, lastCookedAt: cookLog[0]?.cookedAt ?? null, updatedAt: nowIso() } },
       { returnDocument: "after" },
     );
     return result ? docToRecipe(result) : null;
@@ -288,6 +340,7 @@ export class InMemoryRecipeStore implements RecipeStore {
       createdAt: now,
       updatedAt: now,
       lastCookedAt: null,
+      cookLog: [],
     };
     this.rows.set(id, recipe);
     return recipe;
@@ -296,7 +349,7 @@ export class InMemoryRecipeStore implements RecipeStore {
   async update(id: string, input: RecipeInput): Promise<Recipe | null> {
     const existing = this.rows.get(id);
     if (!existing) return null;
-    const updated: Recipe = { ...input, id, createdAt: existing.createdAt, updatedAt: nowIso(), lastCookedAt: existing.lastCookedAt };
+    const updated: Recipe = { ...input, id, createdAt: existing.createdAt, updatedAt: nowIso(), lastCookedAt: existing.lastCookedAt, cookLog: existing.cookLog };
     this.rows.set(id, updated);
     return updated;
   }
@@ -308,16 +361,34 @@ export class InMemoryRecipeStore implements RecipeStore {
   async setFavorite(id: string, favorite: boolean): Promise<Recipe | null> {
     const existing = this.rows.get(id);
     if (!existing) return null;
-    const updated: Recipe = { ...existing, favorite, updatedAt: nowIso() };
+    const updated: Recipe = {
+      ...existing,
+      favorite,
+      sourceMarkdown: withFavorite(existing.sourceMarkdown, favorite),
+      updatedAt: nowIso(),
+    };
     this.rows.set(id, updated);
     return updated;
   }
 
-  async markCooked(id: string): Promise<Recipe | null> {
+  async addCook(id: string, cook: CookInput): Promise<Recipe | null> {
+    return this.saveCookLog(id, (log) => [{ id: randomUUID(), ...cook }, ...log]);
+  }
+
+  async removeCook(id: string, entryId: string): Promise<Recipe | null> {
+    return this.saveCookLog(id, (log) => log.filter((entry) => entry.id !== entryId));
+  }
+
+  private saveCookLog(id: string, change: (log: CookEntry[]) => CookEntry[]): Recipe | null {
     const existing = this.rows.get(id);
     if (!existing) return null;
-    const now = nowIso();
-    const updated: Recipe = { ...existing, lastCookedAt: now, updatedAt: now };
+    const cookLog = newestFirst(change(existing.cookLog));
+    const updated: Recipe = {
+      ...existing,
+      cookLog,
+      lastCookedAt: cookLog[0]?.cookedAt ?? null,
+      updatedAt: nowIso(),
+    };
     this.rows.set(id, updated);
     return updated;
   }

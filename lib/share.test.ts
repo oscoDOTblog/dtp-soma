@@ -30,7 +30,7 @@ describe("isValidRecipient", () => {
 
 describe("buildShareEmail", () => {
   it("packs title, servings, ingredients, and method into text and html", () => {
-    const recipe = { ...parseRecipeMarkdown(SOURCE), id: "garlic-egg-rice", sourceMarkdown: SOURCE, createdAt: "", updatedAt: "", lastCookedAt: null as string | null, favorite: false };
+    const recipe = { ...parseRecipeMarkdown(SOURCE), id: "garlic-egg-rice", sourceMarkdown: SOURCE, createdAt: "", updatedAt: "", lastCookedAt: null, cookLog: [], favorite: false };
     const email = buildShareEmail(recipe);
     expect(email.subject).toContain("Garlic Egg Rice");
     expect(email.text).toContain("3 clove garlic");
@@ -47,7 +47,7 @@ describe("sendRecipeShare", () => {
     const prev = process.env.COSS_API_KEY;
     try {
       delete process.env.COSS_API_KEY;
-      const recipe = { ...parseRecipeMarkdown(SOURCE), id: "garlic-egg-rice", sourceMarkdown: SOURCE, createdAt: "", updatedAt: "", lastCookedAt: null as string | null, favorite: false };
+      const recipe = { ...parseRecipeMarkdown(SOURCE), id: "garlic-egg-rice", sourceMarkdown: SOURCE, createdAt: "", updatedAt: "", lastCookedAt: null, cookLog: [], favorite: false };
       const result = await sendRecipeShare(recipe, "friend@example.com");
       expect(result.ok).toBe(false);
       expect(result.message).toContain("COSS_API_KEY");

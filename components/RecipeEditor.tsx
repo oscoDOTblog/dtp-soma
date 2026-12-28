@@ -3,7 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Markdown from "./Markdown";
-import type { Recipe } from "@/lib/recipes";
+import PageHead from "./PageHead";
+import RecipePhoto from "./RecipePhoto";
+import { type Recipe, toWebUrl } from "@/lib/recipes";
+import { buildBody, parseAmount, splitBody } from "@/lib/recipe-body";
 
 interface IngredientRow {
   name: string;
@@ -15,18 +18,6 @@ interface IngredientRow {
 interface Issue {
   field: string;
   message: string;
-}
-
-function splitBody(body: string): { instructions: string; notes: string } {
-  const notesMatch = body.match(/^##\s+Notes\s*$/m);
-  const instructionsMatch = body.match(/^##\s+Instructions\s*$/m);
-  if (!instructionsMatch) return { instructions: body.trim(), notes: "" };
-  const start = instructionsMatch.index! + instructionsMatch[0].length;
-  const end = notesMatch && notesMatch.index! > start ? notesMatch.index! : body.length;
-  const instructions = body.slice(start, end).trim();
-  let notes = "";
-  if (notesMatch) notes = body.slice(notesMatch.index! + notesMatch[0].length).trim();
-  return { instructions, notes };
 }
 
 function toRows(recipe: Recipe | null): IngredientRow[] {
@@ -50,11 +41,13 @@ function buildMarkdown(state: {
   tags: string;
   categories: string;
   image: string;
+  source: string;
   prep: string;
   cook: string;
   servings: string;
   favorite: boolean;
   rows: IngredientRow[];
+  intro: string;
   instructions: string;
   notes: string;
 }): string {
@@ -73,6 +66,7 @@ function buildMarkdown(state: {
     for (const c of categories) lines.push(`  - ${c}`);
   }
   if (state.image.trim()) lines.push(`image: ${quote(state.image.trim())}`);
+  if (state.source.trim()) lines.push(`source: ${quote(state.source.trim())}`);
   if (state.prep.trim()) lines.push(`prepMinutes: ${Number(state.prep)}`);
   if (state.cook.trim()) lines.push(`cookMinutes: ${Number(state.cook)}`);
   lines.push(`servings: ${Number(state.servings) || 2}`);
@@ -82,21 +76,16 @@ function buildMarkdown(state: {
     lines.push("ingredients:");
     for (const row of rows) {
       lines.push(`  - name: ${quote(row.name.trim())}`);
-      if (row.quantity.trim() !== "" && !Number.isNaN(Number(row.quantity))) {
-        lines.push(`    quantity: ${Number(row.quantity)}`);
+      if (row.quantity.trim() !== "") {
+        // Anything that is not a number goes through as text, so saving reports it.
+        lines.push(`    quantity: ${parseAmount(row.quantity) ?? quote(row.quantity.trim())}`);
       }
       if (row.unit.trim()) lines.push(`    unit: ${quote(row.unit.trim())}`);
       if (row.note.trim()) lines.push(`    note: ${quote(row.note.trim())}`);
     }
   }
   lines.push("---", "");
-  lines.push(`# ${state.title.trim() || "Untitled"}`, "");
-  lines.push("## Instructions", "");
-  lines.push(state.instructions.trim() || "1. ", "");
-  if (state.notes.trim()) {
-    lines.push("## Notes", "");
-    lines.push(state.notes.trim(), "");
-  }
+  lines.push(buildBody(state.title, state));
   return lines.join("\n");
 }
 
@@ -113,11 +102,14 @@ export default function RecipeEditor({ recipe }: { recipe: Recipe | null }) {
   const [tags, setTags] = useState(recipe?.tags.join(", ") ?? "");
   const [categories, setCategories] = useState(recipe?.categories.join(", ") ?? "");
   const [image, setImage] = useState(recipe?.image ?? "");
+  const [photoLoaded, setPhotoLoaded] = useState<boolean | null>(null);
+  const [source, setSource] = useState(recipe?.source ?? "");
   const [prep, setPrep] = useState(recipe?.prepMinutes === null || recipe?.prepMinutes === undefined ? "" : String(recipe.prepMinutes));
   const [cook, setCook] = useState(recipe?.cookMinutes === null || recipe?.cookMinutes === undefined ? "" : String(recipe.cookMinutes));
   const [servings, setServings] = useState(String(recipe?.servings ?? 2));
   const [favorite, setFavorite] = useState(recipe?.favorite ?? false);
   const [rows, setRows] = useState<IngredientRow[]>(toRows(recipe));
+  const [intro, setIntro] = useState(initialBody.intro);
   const [instructions, setInstructions] = useState(initialBody.instructions);
   const [notes, setNotes] = useState(initialBody.notes);
   const [markdown, setMarkdown] = useState(recipe?.sourceMarkdown ?? "");
@@ -127,8 +119,16 @@ export default function RecipeEditor({ recipe }: { recipe: Recipe | null }) {
   const [saving, setSaving] = useState(false);
 
   function guidedMarkdown(): string {
-    return buildMarkdown({ id, title, description, tags, categories, image, prep, cook, servings, favorite, rows, instructions, notes });
+    return buildMarkdown({ id, title, description, tags, categories, image, source, prep, cook, servings, favorite, rows, intro, instructions, notes });
   }
+
+  const photoProblem = !image.trim()
+    ? null
+    : !toWebUrl(image)
+      ? "That is not a web address."
+      : photoLoaded === false
+        ? "No picture loaded from that link. Use the address of the image itself, not the page it is on."
+        : null;
 
   const previewSource = mode === "guided" ? guidedMarkdown() : markdown;
 
@@ -172,10 +172,11 @@ export default function RecipeEditor({ recipe }: { recipe: Recipe | null }) {
 
   return (
     <div>
-      <h1 className="page-title">{isEdit ? `Edit ${recipe!.title}` : "Add a recipe"}</h1>
-      <p className="page-sub">
-        Fill in the guided fields or paste Markdown with YAML frontmatter. Either way, the recipe is stored as Markdown.
-      </p>
+      <PageHead
+        eyebrow={isEdit ? "Edit recipe" : "New recipe"}
+        title={isEdit ? recipe!.title : "Add a recipe"}
+        sub="Fill in the guided fields or paste Markdown with YAML frontmatter. Either way, the recipe is stored as Markdown."
+      />
 
       <div className="editor-tabs" role="tablist" aria-label="Editing mode">
         <button
@@ -279,10 +280,36 @@ export default function RecipeEditor({ recipe }: { recipe: Recipe | null }) {
                 <label htmlFor="f-cook">Cook minutes</label>
                 <input id="f-cook" type="number" min={0} value={cook} onChange={(e) => setCook(e.target.value)} />
               </div>
-              <div className="field">
-                <label htmlFor="f-image">Image URL (optional)</label>
-                <input id="f-image" type="text" value={image} onChange={(e) => setImage(e.target.value)} />
-              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="f-image">Photo link, optional</label>
+              <input
+                id="f-image"
+                type="text"
+                inputMode="url"
+                value={image}
+                onChange={(e) => {
+                  setImage(e.target.value);
+                  setPhotoLoaded(null);
+                }}
+                placeholder="https://example.com/kimchi-fried-rice.jpg"
+                aria-describedby="f-image-hint"
+              />
+              <span id="f-image-hint" className={photoProblem ? "error-text" : "hint"} aria-live="polite">
+                {photoProblem ??
+                  "Shown on the card and the recipe. On most sites, right-click the photo and copy the image address."}
+              </span>
+              <RecipePhoto className="photo-preview" src={image} alt="Photo preview" onResult={setPhotoLoaded} />
+            </div>
+            <div className="field">
+              <label htmlFor="f-source">Source, optional</label>
+              <input
+                id="f-source"
+                type="text"
+                value={source}
+                onChange={(e) => setSource(e.target.value)}
+                placeholder="A link, or a book or person"
+              />
             </div>
             <div className="field">
               <label>
@@ -349,6 +376,16 @@ export default function RecipeEditor({ recipe }: { recipe: Recipe | null }) {
               </div>
             </div>
 
+            <div className="field">
+              <label htmlFor="f-intro">Before the instructions (Markdown, optional)</label>
+              <textarea
+                id="f-intro"
+                value={intro}
+                onChange={(e) => setIntro(e.target.value)}
+                rows={3}
+                placeholder="An intro, or a section such as ## Equipment"
+              />
+            </div>
             <div className="field">
               <label htmlFor="f-instructions">Instructions (Markdown)</label>
               <textarea id="f-instructions" value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={8} />

@@ -12,6 +12,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/space-grotesk": "^6.0.1",
+    "@fontsource/ibm-plex-mono": "^6.0.1",
     "coss": "^0.10.0",
     "gray-matter": "^4.0.3",
     "mongodb": "^7.8.0",

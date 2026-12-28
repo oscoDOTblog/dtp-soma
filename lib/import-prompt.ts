@@ -12,6 +12,8 @@ Rules:
    - categories: lowercase list, usually one of breakfast, dinner, dessert, snack.
    - servings: a number greater than 0 (guess from the ingredient amounts if unstated).
    - prepMinutes, cookMinutes: whole numbers, 0 or more. Omit if unknown.
+   - image: the web address of a photo of the dish, if the source gives a direct link to one. Omit otherwise. Never make one up.
+   - source: the web address the recipe came from, or the book or person if there is no link. Omit if unknown.
    - favorite: false.
    - ingredients: one entry per ingredient, each with a name and, when known, quantity (number only — 0.5 not "1/2"), unit (cup, tbsp, tsp, g, ml, whole, clove, slice), and note (e.g. "sliced"). Keep names simple; amounts and prep detail go in quantity, unit, and note.
 3. Below the frontmatter: a # Title heading, then ## Instructions with numbered steps (one action per step, with times and temperatures), then ## Notes with 1–3 practical tips.
