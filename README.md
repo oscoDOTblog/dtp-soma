@@ -65,6 +65,11 @@ styles are in `app/styles/`; `app/globals.css` applies them. Fonts (Space
 Grotesk, IBM Plex Mono) are self-hosted. Recipes without a photo get a line
 drawing.
 
+The favicon is an amber badge from the `sao-menu-icons` skill in the same repo,
+with a pot drawn for Soma in `icons/glyphs/pot.svg`. `app/icon.svg` is its
+`active` state, trimmed to the badge; `app/favicon.ico` and `app/apple-icon.png`
+are rendered from it.
+
 The header toggles light and dark mode; the choice persists per browser and
 otherwise follows the OS preference. While recipes load from Atlas, the library
 and detail pages show a spinning loading indicator.
