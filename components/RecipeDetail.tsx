@@ -7,6 +7,7 @@ import CookHistory from "./CookHistory";
 import CookMode from "./CookMode";
 import CookSheet from "./CookSheet";
 import Markdown from "./Markdown";
+import PageHead from "./PageHead";
 import RecipePhoto from "./RecipePhoto";
 import SourceLink from "./SourceLink";
 import { CookEntry, Recipe, formatQuantity, scaleIngredients, totalMinutes } from "@/lib/recipes";
@@ -122,31 +123,25 @@ export default function RecipeDetail({ recipe: initial }: { recipe: Recipe }) {
 
   return (
     <div>
-      <div className="recipe-head">
-        <div>
-          <h1 className="page-title">
-            {recipe.title}
-          </h1>
-          <p className="page-sub">
-            {[
-              total !== null ? `${total} min total` : null,
-              `Serves ${recipe.servings}`,
-              ...recipe.categories,
-            ]
-              .filter(Boolean)
-              .join(", ")}
-          </p>
-          <SourceLink source={recipe.source} />
-          {recipe.tags.length > 0 && (
-            <div className="card-tags" style={{ marginTop: "0.6rem" }}>
-              {recipe.tags.map((tag) => (
-                <span key={tag} className="tag">
-                  {tag}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
+      <PageHead
+        eyebrow={[...recipe.categories, total !== null ? `${total} min` : null, `Serves ${formatQuantity(recipe.servings)}`]
+          .filter(Boolean)
+          .join(" / ")}
+        title={recipe.title}
+        sub={recipe.description || undefined}
+      />
+
+      <div className="recipe-bar">
+        {(recipe.tags.length > 0 || recipe.source) && (
+          <div className="card-tags">
+            {recipe.tags.map((tag) => (
+              <span key={tag} className="tag">
+                {tag}
+              </span>
+            ))}
+            <SourceLink source={recipe.source} />
+          </div>
+        )}
         <div className="recipe-actions">
           <button type="button" className="btn btn-small btn-primary" onClick={() => setCookMode(true)}>
             Cook mode
@@ -157,7 +152,7 @@ export default function RecipeDetail({ recipe: initial }: { recipe: Recipe }) {
             aria-pressed={recipe.favorite}
             onClick={() => void toggleFavorite()}
           >
-            {recipe.favorite ? "★ Favorited" : "☆ Favorite"}
+            {recipe.favorite ? "★ Favorite" : "☆ Favorite"}
           </button>
           <button type="button" className="btn btn-small" onClick={() => setCookSheet(true)}>
             Mark cooked
@@ -184,8 +179,6 @@ export default function RecipeDetail({ recipe: initial }: { recipe: Recipe }) {
       )}
 
       <RecipePhoto className="detail-photo" src={recipe.image} alt={recipe.title} />
-
-      {recipe.description && <p style={{ maxWidth: "68ch" }}>{recipe.description}</p>}
 
       <div className="detail-grid">
         <section className="panel" aria-labelledby="ingredients-heading">
@@ -268,7 +261,7 @@ export default function RecipeDetail({ recipe: initial }: { recipe: Recipe }) {
         </section>
 
         <section aria-labelledby="method-heading">
-          <div className="panel">
+          <div className="panel method">
             <h2 id="method-heading">Method and notes</h2>
             <Markdown source={recipe.bodyMarkdown} />
           </div>

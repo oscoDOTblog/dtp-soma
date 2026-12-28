@@ -189,6 +189,7 @@ export default function CookMode({
   return (
     <div
       className="cookmode"
+      data-theme="dark"
       role="dialog"
       aria-modal="true"
       aria-label={`Cooking ${recipe.title}`}

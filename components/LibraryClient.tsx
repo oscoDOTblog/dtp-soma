@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Recipe } from "@/lib/recipes";
-import RecipePhoto from "./RecipePhoto";
+import PageHead from "./PageHead";
+import RecipeArt from "./RecipeArt";
 import SourceLink from "./SourceLink";
 import { LibrarySkeleton } from "./Skeletons";
 
@@ -52,8 +53,6 @@ export default function LibraryClient({ initial }: { initial: Recipe[] }) {
     return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 14);
   }, [initial]);
 
-  // Without any photos, cards stay compact instead of showing empty frames.
-  const anyPhotos = recipes.some((r) => r.image);
   const favorites = initial.filter((r) => r.favorite).length;
   const quick = initial.filter((r) => {
     if (r.prepMinutes === null && r.cookMinutes === null) return false;
@@ -97,24 +96,26 @@ export default function LibraryClient({ initial }: { initial: Recipe[] }) {
 
   return (
     <div>
-      <div className="masthead">
-        <h1 className="page-title">My Kitchen</h1>
-        <p className="page-sub">Every recipe you have saved, searchable by title, tag, or ingredient.</p>
-      </div>
-      <div className="stats-strip" aria-label="Library totals">
-        <div className="stat">
-          <b>{initial.length}</b>
-          <span>Saved recipes</span>
-        </div>
-        <div className="stat">
-          <b>{favorites}</b>
-          <span>Favorites</span>
-        </div>
-        <div className="stat">
-          <b>{quick}</b>
-          <span>Ready in 30 min or less</span>
-        </div>
-      </div>
+      <PageHead
+        eyebrow="Library"
+        title="My Kitchen"
+        sub="Every recipe you have saved, searchable by title, tag, or ingredient."
+      >
+        <dl className="stats-strip" aria-label="Library totals">
+          <div className="stat">
+            <dt>Saved recipes</dt>
+            <dd>{initial.length}</dd>
+          </div>
+          <div className="stat">
+            <dt>Favorites</dt>
+            <dd>{favorites}</dd>
+          </div>
+          <div className="stat">
+            <dt>30 min or less</dt>
+            <dd>{quick}</dd>
+          </div>
+        </dl>
+      </PageHead>
 
       <div className="library-toolbar">
         <input
@@ -215,33 +216,21 @@ export default function LibraryClient({ initial }: { initial: Recipe[] }) {
       )}
 
       {recipes.length > 0 && (
-      <ul className="recipe-grid">
-        {recipes.map((recipe) => {
-          const time = minutesLabel(recipe);
-          const meta = [time, ...recipe.categories.slice(0, 2)].filter(Boolean).join(", ");
-          return (
-            <li key={recipe.id} className="recipe-card">
-              <RecipePhoto
-                className="card-photo"
-                src={recipe.image}
-                alt=""
-                fallback={
-                  anyPhotos && (
-                    <Link
-                      className="card-photo card-photo-empty"
-                      href={`/recipes/${recipe.id}/edit#f-image`}
-                      aria-label={`Add a photo to ${recipe.title}`}
-                    >
-                      Add a photo
-                    </Link>
-                  )
-                }
-              />
+      <ul className="sao-project-grid">
+        {recipes.map((recipe) => (
+          <li key={recipe.id} className="sao-project-card">
+            <RecipeArt
+              recipe={recipe}
+              label={[recipe.categories[0], minutesLabel(recipe)].filter(Boolean).join(" / ")}
+              photoLink
+            />
+            <div className="sao-project-info">
               <h3>
-                <Link href={`/recipes/${recipe.id}`}>{recipe.title}</Link>
+                <Link className="card-link" href={`/recipes/${recipe.id}`}>
+                  {recipe.title}
+                </Link>
               </h3>
-              {meta && <div className="card-meta">{meta}</div>}
-              {recipe.description && <div className="card-meta">{recipe.description}</div>}
+              {recipe.description && <div className="card-copy">{recipe.description}</div>}
               {recipe.tags.length > 0 && (
                 <div className="card-tags">
                   {recipe.tags.slice(0, 5).map((tag) => (
@@ -251,22 +240,21 @@ export default function LibraryClient({ initial }: { initial: Recipe[] }) {
                   ))}
                 </div>
               )}
-              <SourceLink source={recipe.source} />
               <div className="card-foot">
-                {recipe.favorite && <span className="stamp">Favorite</span>}
                 <button
                   type="button"
-                  className="btn btn-small btn-quiet"
+                  className="btn btn-small"
                   aria-pressed={recipe.favorite}
-                  aria-label={recipe.favorite ? `Remove ${recipe.title} from favorites` : `Save ${recipe.title} to favorites`}
+                  aria-label={`Favorite ${recipe.title}`}
                   onClick={() => void toggleFavorite(recipe)}
                 >
-                  {recipe.favorite ? "Favorited" : "Favorite"}
+                  {recipe.favorite ? "★ Favorite" : "☆ Favorite"}
                 </button>
+                <SourceLink source={recipe.source} />
               </div>
-            </li>
-          );
-        })}
+            </div>
+          </li>
+        ))}
       </ul>
       )}
     </div>

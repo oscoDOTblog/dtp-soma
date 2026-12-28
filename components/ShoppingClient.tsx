@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Kitchen, ShoppingLine, buildShoppingList } from "@/lib/kitchen";
 import { type Recipe, formatQuantity } from "@/lib/recipes";
+import PageHead from "./PageHead";
 import { useKitchen } from "./useKitchen";
 
 export default function ShoppingClient({ initial, library }: { initial: Kitchen; library: Recipe[] }) {
@@ -47,10 +48,11 @@ export default function ShoppingClient({ initial, library }: { initial: Kitchen;
 
   return (
     <div>
-      <div className="masthead">
-        <h1 className="page-title">Shopping list</h1>
-        <p className="page-sub">Pick recipes and Soma adds up what to buy.</p>
-      </div>
+      <PageHead
+        eyebrow={isEmpty ? "Nothing planned" : `${lineCount - ticked} left to buy`}
+        title="Shopping list"
+        sub="Pick recipes and Soma adds up what to buy."
+      />
 
       {error && (
         <p className="error-text" role="alert">

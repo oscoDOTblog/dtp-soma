@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Kitchen, PantryItem, RecipeMatch, matchRecipes } from "@/lib/kitchen";
 import type { Recipe } from "@/lib/recipes";
-import RecipePhoto from "./RecipePhoto";
+import PageHead from "./PageHead";
+import RecipeArt from "./RecipeArt";
 import { useKitchen } from "./useKitchen";
 
 export default function PantryClient({ initial, library }: { initial: Kitchen; library: Recipe[] }) {
@@ -16,7 +17,6 @@ export default function PantryClient({ initial, library }: { initial: Kitchen; l
   const byName = (a: PantryItem, b: PantryItem) => a.name.localeCompare(b.name);
   const items = kitchen.pantry.filter((item) => !item.staple).sort(byName);
   const staples = kitchen.pantry.filter((item) => item.staple).sort(byName);
-  const anyPhotos = library.some((recipe) => recipe.image);
   const onList = new Set(kitchen.recipes.map((r) => r.recipeId));
 
   const groups = [
@@ -65,62 +65,59 @@ export default function PantryClient({ initial, library }: { initial: Kitchen; l
 
   function card({ recipe, have, total, missing }: RecipeMatch) {
     return (
-      <li key={recipe.id} className="recipe-card">
-        <RecipePhoto
-          className="card-photo"
-          src={recipe.image}
-          alt=""
-          fallback={anyPhotos && <div className="card-photo card-photo-empty" aria-hidden="true" />}
-        />
-        <h3>
-          <Link href={`/recipes/${recipe.id}`}>{recipe.title}</Link>
-        </h3>
-        <div className="card-meta">
-          You have {have} of {total}
-        </div>
-        {missing.length > 0 && (
-          <div className="missing">
-            <span className="card-meta">Tap what you already have:</span>
-            <div className="card-tags">
-              {missing.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  className="chip"
-                  aria-label={`I have ${name}`}
-                  onClick={() => dispatch({ type: "pantry.add", names: [name], staple: false })}
-                >
-                  + {name}
-                </button>
-              ))}
+      <li key={recipe.id} className="sao-project-card">
+        <RecipeArt recipe={recipe} label={`You have ${have} of ${total}`} />
+        <div className="sao-project-info">
+          <h3>
+            <Link className="card-link" href={`/recipes/${recipe.id}`}>
+              {recipe.title}
+            </Link>
+          </h3>
+          {missing.length > 0 && (
+            <div className="missing">
+              <span className="card-meta">Tap what you already have:</span>
+              <div className="card-tags">
+                {missing.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    className="chip"
+                    aria-label={`I have ${name}`}
+                    onClick={() => dispatch({ type: "pantry.add", names: [name], staple: false })}
+                  >
+                    + {name}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-        )}
-        {missing.length > 0 && (
-          <div className="card-foot">
-            {onList.has(recipe.id) ? (
-              <Link href="/shopping">On your shopping list</Link>
-            ) : (
-              <button
-                type="button"
-                className="btn btn-small"
-                onClick={() => dispatch({ type: "list.addRecipe", recipeId: recipe.id, servings: recipe.servings })}
-              >
-                Add to shopping list
-              </button>
-            )}
-          </div>
-        )}
+          )}
+          {missing.length > 0 && (
+            <div className="card-foot">
+              {onList.has(recipe.id) ? (
+                <Link href="/shopping">On your shopping list</Link>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-small"
+                  onClick={() => dispatch({ type: "list.addRecipe", recipeId: recipe.id, servings: recipe.servings })}
+                >
+                  Add to shopping list
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       </li>
     );
   }
 
   return (
     <div>
-      <div className="masthead">
-        <h1 className="page-title">What can I make?</h1>
-        <p className="page-sub">Tell Soma what is in your kitchen to see which recipes you can cook.</p>
-      </div>
+      <PageHead
+        eyebrow="Pantry"
+        title="What can I make?"
+        sub="Tell Soma what is in your kitchen to see which recipes you can cook."
+      />
 
       {error && (
         <p className="error-text" role="alert">
@@ -154,9 +151,9 @@ export default function PantryClient({ initial, library }: { initial: Kitchen; l
       {groups.map((group) => (
         <section key={group.title} aria-label={group.title}>
           <h2 className="group-title">
-            {group.title} <span className="card-meta">{group.matches.length}</span>
+            {group.title} <span>{group.matches.length}</span>
           </h2>
-          <ul className="recipe-grid">{group.matches.map(card)}</ul>
+          <ul className="sao-project-grid">{group.matches.map(card)}</ul>
         </section>
       ))}
 

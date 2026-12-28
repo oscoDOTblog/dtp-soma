@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Markdown from "./Markdown";
+import PageHead from "./PageHead";
 import RecipePhoto from "./RecipePhoto";
 import { type Recipe, toWebUrl } from "@/lib/recipes";
 import { buildBody, parseAmount, splitBody } from "@/lib/recipe-body";
@@ -171,10 +172,11 @@ export default function RecipeEditor({ recipe }: { recipe: Recipe | null }) {
 
   return (
     <div>
-      <h1 className="page-title">{isEdit ? `Edit ${recipe!.title}` : "Add a recipe"}</h1>
-      <p className="page-sub">
-        Fill in the guided fields or paste Markdown with YAML frontmatter. Either way, the recipe is stored as Markdown.
-      </p>
+      <PageHead
+        eyebrow={isEdit ? "Edit recipe" : "New recipe"}
+        title={isEdit ? recipe!.title : "Add a recipe"}
+        sub="Fill in the guided fields or paste Markdown with YAML frontmatter. Either way, the recipe is stored as Markdown."
+      />
 
       <div className="editor-tabs" role="tablist" aria-label="Editing mode">
         <button

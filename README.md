@@ -59,6 +59,12 @@ then redeploy, since variables only reach new deployments.
 
 ## Display
 
+The look is the Aincrad Motion Lab style from the `sao-motion-lab-web` skill in
+[osco-skills](https://github.com/oscoDOTblog/osco-skills). Its palette and card
+styles are in `app/styles/`; `app/globals.css` applies them. Fonts (Space
+Grotesk, IBM Plex Mono) are self-hosted. Recipes without a photo get a line
+drawing.
+
 The header toggles light and dark mode; the choice persists per browser and
 otherwise follows the OS preference. While recipes load from Atlas, the library
 and detail pages show a spinning loading indicator.

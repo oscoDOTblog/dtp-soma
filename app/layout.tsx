@@ -1,6 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import SiteNav from "@/components/SiteNav";
+import "@fontsource-variable/space-grotesk";
+import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource/ibm-plex-mono/500.css";
+import "./styles/motion-lab-tokens.css";
+import "./styles/project-file-cards.css";
 import "./globals.css";
 
 const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("soma-theme");if(t!=="light"&&t!=="dark"){t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}document.documentElement.dataset.theme=t;}catch(e){}})();`;
@@ -23,7 +28,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <header className="site-header">
           <div className="site-header-inner">
             <Link className="brand" href="/">
-              Soma<span>.</span>
+              <svg viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" aria-hidden="true">
+                <path d="M16 2l12 14-12 14L4 16z" strokeWidth="1.5" />
+                <path d="M16 2l5 14-5 14-5-14zM4 16h24" opacity=".55" />
+              </svg>
+              <span className="brand-name">
+                Soma
+                <small>Recipe library</small>
+              </span>
             </Link>
             <SiteNav />
           </div>
